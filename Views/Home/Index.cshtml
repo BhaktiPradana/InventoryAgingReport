@@ -1,0 +1,430 @@
+@model InventoryDashboard.Models.ViewModels.DashboardViewModel
+@using System.Globalization
+@{
+    ViewData["Title"] = "PCBA (FG) Aging Report";
+    CultureInfo.CurrentCulture = new CultureInfo("en-US");
+    string GetAgingColorClass(string bracket)
+    {
+        return bracket switch
+        {
+            "< 30 Days" => "border-success",
+            "31-60 Days" => "border-custom-yellow-orange",
+            "61-90 Days" => "border-custom-red-orange",
+            "> 90 Days" => "border-danger",
+            _ => "border-secondary"
+        };
+    }
+    string GetAgingHeaderClass(string bracket)
+    {
+        return bracket switch
+        {
+            "< 30 Days" => "text-bg-success",
+            "31-60 Days" => "text-bg-custom-yellow-orange",
+            "61-90 Days" => "text-bg-custom-red-orange",
+            "> 90 Days" => "text-bg-danger",
+            _ => "text-bg-secondary"
+        };
+    }
+}
+@if (Context.Request.Query["isSnapshot"] == "true")
+{
+    <style>
+        #agingDetailModal { display: none !important; }
+
+        .btn-toolbar form,
+        .btn-toolbar .text-muted {
+            display: none !important;
+        }
+
+        body {
+            padding-top: 0 !important;
+            background-color: white !important;
+            min-height: 100vh;
+        }
+        .accordion-item .accordion-collapse {
+            display: block !important;
+            height: auto !important;
+            visibility: visible !important;
+        }
+
+        .row.g-3, .kpi-card, .card {
+             visibility: visible !important;
+             opacity: 1 !important;
+             background-color: white !important;
+             z-index: 10 !important;
+        }
+
+        .accordion-item .accordion-button.collapsed::after {
+            content: none !important;
+        }
+
+        .accordion-item .accordion-body {
+            border: 1px solid #ddd;
+            border-top: none;
+            padding: 1rem;
+        }
+
+        .accordion-item .accordion-button {
+             pointer-events: none !important;
+             background-color: #f8f9fa !important;
+        }
+    </style>
+}
+<div id="dashboardContentArea">
+    <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
+        <h1 class="h2">PCBA (FG) Aging Report </h1>
+    <div class="btn-toolbar mb-2 mb-md-0 d-flex align-items-center">
+        <form asp-action="Index" method="get" class="d-flex align-items-center me-3">
+            <label for="dateFilter" class="form-label mb-0 me-2 small">Data Date:</label>
+            <input type="date"
+                   id="dateFilter"
+                   name="date"
+                   class="form-control form-control-sm me-2"
+                   value="@Model.FilterDate.ToString("yyyy-MM-dd")"
+                   onchange="this.form.submit()"
+                   style="width: 150px;" />
+
+            @if (Model.FilterDate.Date != (Model.LastUpdate?.Date ?? DateTime.Today.Date))
+            {
+                <span class="badge text-bg-warning">Historical Data</span>
+            }
+        </form>
+        <div class="text-muted">
+            <small>Last updated: @(Model.LastUpdate?.ToString("dd MMM yyyy HH:mm") ?? "N/A")</small>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-6">
+        <div class="card shadow-sm kpi-card">
+            <div class="card-body d-flex align-items-center">
+                <div class="kpi-icon text-success">
+                    <span style="font-size: 3rem;">📦</span>
+                </div>
+                <div class="ms-3">
+                    <h6 class="card-subtitle mb-2 text-muted">Total Quantity</h6>
+                    <p class="card-text fs-2 fw-bold mb-0">@Model.TotalQuantity.ToString("N0")</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-6">
+        <div class="card shadow-sm kpi-card">
+            <div class="card-body d-flex align-items-center">
+                <div class="kpi-icon text-primary">
+                    <span style="font-size: 3rem;">💰</span>
+                </div>
+                <div class="ms-3">
+                    <h6 class="card-subtitle mb-2 text-muted">Total Amount</h6>
+                    <p class="card-text fs-2 fw-bold mb-0">@Model.TotalInventoryValue.ToString("C")</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-8">
+        <div class="row g-3">
+            <div class="col-md-5">
+                <div class="card shadow-sm h-100">
+                    <div class="card-header">
+                        <h3 class="h5 mb-0">Aging (by Value)</h3>
+                    </div>
+                    <div class="card-body">
+                        <canvas id="agingPieChart" style="width: 100%; max-height: 300px;"></canvas>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-7">
+                <div class="card shadow-sm h-100">
+                    <div class="card-header">
+                        <h3 class="h5 mb-0">Top 10 Parts (by Value)</h3>
+                    </div>
+                    <div class="card-body">
+                        <canvas id="topPartsBarChart" style="width: 100%; max-height: 300px;"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card shadow-sm card-3d-summary">
+            <div class="card-header">
+                <h3 class="h5 mb-0">BIN Code Summary</h3>
+            </div>
+            <div class="card-body p-0">
+
+                <div class="accordion accordion-flush accordion-no-icon" id="binCodeAccordion">
+                    @{
+                        int binCounter = 0;
+                    }
+                    @foreach (var bin in Model.BinCodeSummaries)
+                    {
+                        string collapseId = $"collapse-bin-{binCounter}";
+                        <div class="accordion-item">
+                            <h2 class="accordion-header" id="heading-@binCounter">
+                                <button class="accordion-button collapsed py-2 d-flex justify-content-between"
+                                        type="button"
+                                        data-bs-toggle="collapse"
+                                        data-bs-target="#@collapseId"
+                                        aria-expanded="false"
+                                        aria-controls="@collapseId">
+
+                                    <strong>@bin.BinCode</strong> <span class="text-dark small fw-bold">@bin.TotalAmount.ToString("C")</span>
+                                </button>
+                            </h2>
+                            <div id="@collapseId" class="accordion-collapse collapse"
+                                 data-bs-parent="#binCodeAccordion">
+                                <div class="accordion-body py-2 px-3 small">
+                                    Total Quantity:
+                                    <span class="fw-bold">@bin.TotalQuantity.ToString("N0")</span>
+                                </div>
+                            </div>
+                        </div>
+                        binCounter++;
+                    }
+                </div>
+
+            </div>
+        </div>
+    </div>
+</div>
+
+<hr />
+<h3 class="mt-4">Aging Value Summary</h3>
+    <div class="row g-3 mb-3">
+        @foreach (var aging in Model.AgingSummaries)
+        {
+            // Mendapatkan list item yang masuk dalam bracket ini
+            var itemsInBracket = Model.AllInventoryItems
+            .Where(i =>
+            aging.Bracket == "< 30 Days" ? i.DaysOld <= 30 :
+            aging.Bracket == "31-60 Days" ? i.DaysOld > 30 && i.DaysOld <= 60 :
+            aging.Bracket == "61-90 Days" ? i.DaysOld > 60 && i.DaysOld <= 90 :
+            i.DaysOld > 90
+            )
+            .Select(i => new { CustomerCode = i.CustomerCode, ItemNo = i.ItemNo, Amount = i.Amount.ToString("C") })
+            .ToList();
+            string itemsJson = System.Text.Json.JsonSerializer.Serialize(itemsInBracket);
+
+            <div class="col-xl-3 col-md-6">
+                <div class="card shadow-sm text-center @GetAgingColorClass(aging.Bracket)"
+                     style="border-width: 2px; cursor: pointer;"
+                     data-bs-toggle="modal"
+                     data-bs-target="#agingDetailModal"
+                     data-aging-bracket="@aging.Bracket"
+                     data-aging-items='@Html.Raw(itemsJson)'>
+
+                    <div class="card-header @GetAgingHeaderClass(aging.Bracket) text-white">
+                        <strong>@aging.Bracket</strong>
+                    </div>
+                    <div class="card-body">
+                        <p class="card-text fs-4 fw-bold mb-0">@aging.TotalAmount.ToString("C")</p>
+                        <small class="text-muted">(@aging.TotalQuantity.ToString("N0") Qty)</small>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+<h3>📋 Summary by Customer Code</h3>
+<div class="accordion" id="projectAccordion">
+    @{
+        int projectCounter = 0;
+    }
+    @foreach (var project in Model.ProjectSummaries)
+    {
+        string collapseId = $"collapse-proj-{projectCounter}";
+        string headerId = $"header-proj-{projectCounter}";
+        string collapseClass = "collapse";
+
+        <div class="accordion-item">
+            <h2 class="accordion-header" id="@headerId">
+                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#@collapseId" aria-expanded="false" aria-controls="@collapseId">
+                    <strong class="text-primary me-3">@project.CustomerCode</strong>
+                    <span class="me-3 text-muted">(@project.CustomerName)</span>
+                    <span class="ms-auto me-3 small">
+                        <i class="bi bi-cash-stack"></i> Total Amount: <span class="fw-bold">@project.TotalAmount.ToString("C")</span>
+                    </span>
+                    <span class="me-3 small">
+                        <i class="bi bi-box-seam"></i> Total Qty: <span class="fw-bold">@project.TotalQuantity.ToString("N0")</span>
+                    </span>
+                    <span class="me-3 small text-muted">
+                        (@project.ItemCount.ToString("N0") Items)
+                    </span>
+                </button>
+            </h2>
+            <div id="@collapseId" class="accordion-collapse @collapseClass"
+                 aria-labelledby="@headerId" data-bs-parent="#projectAccordion">
+                <div class="accordion-body">
+                    <div class="table-responsive">
+                        <table class="table table-striped table-hover table-sm">
+                            <thead>
+                                <tr>
+                                    <th>Customer Code</th>
+                                    <th>Item No.</th>
+                                    <th>Description</th>
+                                    <th>BIN Code</th>
+                                    <th>Quantity</th>
+                                    <th>Unit Price</th>
+                                    <th>Amount</th>
+                                    <th>Days old</th>
+                                    <th>Remarks</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var item in Model.AllInventoryItems.Where(i => (i.CustomerCode ?? "Uncategorized") == project.CustomerCode))
+                                {
+                                    <tr>
+                                        <td>@item.CustomerCode</td>
+                                        <td>@item.ItemNo</td>
+                                        <td>@item.Description</td>
+                                        <td>@item.BinCode</td>
+                                        <td>@item.Quantity.ToString("N0")</td>
+                                        <td>@item.UnitPrice.ToString("C")</td>
+                                        <td>@item.Amount.ToString("C")</td>
+                                        <td>@item.DaysOld</td>
+                                        <td>@item.Remarks</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+        projectCounter++;
+    }
+</div>
+<div class="modal fade" id="agingDetailModal" tabindex="-1" aria-labelledby="agingDetailModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="agingDetailModalLabel">Detail Aging: <span id="modal-bracket"></span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="table-responsive">
+                    <table class="table table-striped table-sm">
+                        <thead>
+                            <tr>
+                                <th>Customer Code</th>
+                                <th>Item No.</th>
+                                <th>Amount</th>
+                            </tr>
+                        </thead>
+                        <tbody id="modal-list">
+                            </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        const agingLabels = @Json.Serialize(Model.AgingBrackets);
+        const agingData = @Json.Serialize(Model.AgingAmounts);
+        const topPartLabels = @Json.Serialize(Model.TopPartLabels);
+        const topPartData = @Json.Serialize(Model.TopPartValues);
+        const topPartBinCodes = @Json.Serialize(Model.TopPartBinCodes);
+        new Chart(document.getElementById('agingPieChart'), {
+            type: 'pie',
+            data: {
+                labels: agingLabels,
+                datasets: [{
+                    label: 'Total Amount',
+                    data: agingData,
+                    backgroundColor: [
+                        'rgb(75, 192, 192)',
+                        '#ff8c00',
+                        '#ff4500',
+                        'rgb(255, 99, 132)'
+                    ]
+                }]
+            }
+        });
+
+        new Chart(document.getElementById('topPartsBarChart'), {
+            type: 'bar',
+            data: {
+                labels: topPartLabels,
+                datasets: [{
+                    label: 'Total Amount $',
+                    data: topPartData,
+                    backgroundColor: 'rgba(54, 162, 235, 0.6)'
+                }]
+            },
+            options: {
+                plugins: {
+                    tooltip: {
+                        callbacks: {
+                            afterLabel: function(context) {
+                                const index = context.dataIndex;
+                                const binCodes = topPartBinCodes[index];
+                                return 'Bin Codes: ' + binCodes;
+                            },
+                            label: function(context) {
+                                let label = context.dataset.label || '';
+                                if (label) {
+                                    label += ': ';
+                                }
+                                if (context.parsed.y !== null) {
+                                    label += new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(context.parsed.y);
+                                }
+                                return label;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    y: { beginAtZero: true }
+                }
+            }
+        });
+        const agingDetailModal = document.getElementById('agingDetailModal');
+        if (agingDetailModal) {
+            agingDetailModal.addEventListener('show.bs.modal', event => {
+                const button = event.relatedTarget;
+                const bracket = button.getAttribute('data-aging-bracket');
+                const itemsJson = button.getAttribute('data-aging-items');
+
+                let items = [];
+                try {
+                    items = JSON.parse(itemsJson);
+                } catch (e) {
+                    console.error("Failed to parse JSON items:", e);
+                }
+
+                const modalTitle = agingDetailModal.querySelector('#modal-bracket');
+                modalTitle.textContent = bracket;
+
+                const modalBodyList = agingDetailModal.querySelector('#modal-list');
+                modalBodyList.innerHTML = '';
+
+                if (items.length > 0) {
+                    items.forEach(item => {
+                        const row = document.createElement('tr');
+                        row.innerHTML = `
+                            <td>${item.CustomerCode || 'N/A'}</td>
+                            <td>${item.ItemNo || 'N/A'}</td>
+                            <td>${item.Amount || 'N/A'}</td>
+                        `;
+                        modalBodyList.appendChild(row);
+                    });
+                } else {
+                    const row = document.createElement('tr');
+                    row.innerHTML = `<td colspan="3" class="text-center text-muted">No inventory items found in this bracket.</td>`;
+                    modalBodyList.appendChild(row);
+                }
+            });
+        }
+    </script>
+}

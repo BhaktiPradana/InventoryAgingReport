@@ -1,0 +1,55 @@
+@model List<InventoryDashboard.Models.ViewModels.HistoryGroupViewModel>
+@using System.Globalization
+@{
+    ViewData["Title"] = "Upload History";
+    CultureInfo.CurrentCulture = new CultureInfo("en-US");
+}
+
+<div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
+    <h1 class="h2">Upload History</h1>
+</div>
+
+<div class="accordion history-card-3d" id="historyAccordion">
+
+    @foreach (var group in Model)
+    {
+        <div class="accordion-item accordion-item-3d">
+            <h2 class="accordion-header">
+                <button class="accordion-button accordion-button-3d" type="button" data-bs-toggle="collapse"
+                                    data-bs-target="#collapse-@group.MonthYear.Replace(" ", "")">
+                    <i class="fas fa-calendar-alt me-2"></i> <strong>@group.MonthYear</strong>
+                    <span class="badge bg-primary rounded-pill ms-3 badge-3d">@group.Uploads.Count Uploads</span>
+                </button>
+            </h2>
+            <div id="collapse-@group.MonthYear.Replace(" ", "")"
+                          class="accordion-collapse collapse @(Model.First() == group ? "show" : "")"
+                          data-bs-parent="#historyAccordion">
+                <div class="accordion-body accordion-body-3d">
+
+                    <table class="table table-3d table-striped table-sm">
+
+                        <thead>
+                            <tr>
+                                <th>Date / Time</th>
+                                <th>File Name</th>
+                                <th>Uploaded By</th>
+                                <th>Items Processed</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var upload in group.Uploads)
+                            {
+                                <tr>
+                                    <td>@upload.UploadTimestamp.ToString("dd MMM yyyy HH:mm")</td>
+                                    <td>@upload.FileName</td>
+                                    <td>@upload.UploadedBy</td>
+                                    <td>@upload.ItemCount.ToString("N0")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    }
+</div>

@@ -1,0 +1,37 @@
+@{
+    ViewData["Title"] = "Upload Inventory";
+}
+
+<div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
+    <h1 class="h2">Upload File Inventory</h1>
+</div>
+
+<div class="upload-container-center">
+
+    <div class="upload-card-3d">
+
+        <form asp-action="Upload" method="post" enctype="multipart/form-data">
+            @if (ViewBag.Success != null)
+            {
+                <div class="alert alert-success">@ViewBag.Success</div>
+            }
+            @if (ViewBag.Error != null)
+            {
+                <div class="alert alert-danger">@ViewBag.Error</div>
+            }
+
+            <div class="form-group mb-4">
+
+                <label for="excelFile" class="form-label">Pilih file Excel (.xlsx):</label>
+                <input type="file" name="excelFile" class="form-control form-control-3d file-input-3d" accept=".xlsx" />
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-3d w-100">
+
+                <i class="fas fa-cloud-upload-alt me-2"></i> Upload dan Proses
+            </button>
+        </form>
+
+</div>
+
+</div>
